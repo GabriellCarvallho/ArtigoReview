@@ -1,0 +1,739 @@
+@startuml PaperFlow_Completo
+
+skinparam backgroundColor #FDFDFD
+skinparam shadowing false
+skinparam linetype ortho
+skinparam classAttributeIconSize 0
+hide empty members
+
+skinparam class {
+  BorderColor #34495E
+  ArrowColor #34495E
+  FontColor #2C3E50
+  FontSize 12
+  AttributeFontSize 11
+}
+
+skinparam package {
+  BorderColor #BDC3C7
+  FontColor #7F8C8D
+  FontStyle bold
+  BackgroundColor transparent
+}
+
+title <size:20><b>PaperFlow - Diagrama de Classes Completo</b></size>\n<size:12>Gabriel (RF01/RF05/RF08/RF10) - Felipe (RF02/RF03/RF04) - Daniel (RF06/RF07/RF09)</size>
+
+' ============================================================
+' BASE - Researcher / Profile / ThematicArea
+' ============================================================
+package "Base - Researcher" #F8F9F9 {
+
+  class Researcher #ECF0F1 {
+    - username: String
+    - email: String
+    - password: String
+    - institution: String
+    - profiles: Set<Profile>
+    - areas: Set<ThematicArea>
+    + addProfile(profile: Profile)
+    + getProfile(profileClass: Class<T>): Optional<T>
+    + hasProfile(profileClass: Class): boolean
+    + isCoordinator(): boolean
+    + addThematicArea(area: ThematicArea)
+  }
+
+  interface Profile #ECF0F1 {
+    + name(): String
+  }
+
+  class CoordinatorProfile #ECF0F1 {
+    + name(): String
+  }
+
+  class ThematicArea #ECF0F1 {
+    - name: String
+  }
+
+  Researcher o--> "*" Profile : profiles
+  Researcher o--> "*" ThematicArea : areas
+  Profile <|.. CoordinatorProfile
+}
+
+' ============================================================
+' RF01 - Event (Gabriel)
+' ============================================================
+package "RF01 - Event (Gabriel)" #EBF5FB {
+
+  class Event #D6EAF8 {
+    - id: UUID
+    - name: String
+    - city: String
+    - startDate: LocalDate
+    - endDate: LocalDate
+    - submissionDeadline: LocalDate
+    - category: EventCategory
+    - thematicAreas: List<ThematicArea>
+    - committee: List<Researcher>
+    - started: boolean
+    + start()
+    + addThematicArea(area: ThematicArea)
+    + addReviewer(researcher: Researcher)
+    + isOpenForSubmission(): boolean
+    + isStarted(): boolean
+  }
+
+  enum EventCategory #AED6F1 {
+    FULL_PAPER
+    SHORT_PAPER
+    DEMO
+  }
+
+  class EventManager #AED6F1 {
+    - currentEvent: Event
+    + setCurrentEvent(event: Event)
+    + getCurrentEvent(): Event
+    + hasEvent(): boolean
+  }
+
+  class CreateEventUseCase #D6EAF8 {
+    + execute(name, city, endDate, submissionDeadline, category): Event
+  }
+
+  class StartEventUseCase #D6EAF8 {
+    + execute(eventId: UUID)
+  }
+
+  Event --> EventCategory : category
+  CreateEventUseCase --> EventManager : uses
+  StartEventUseCase --> EventManager : uses
+  EventManager o--> Event : currentEvent
+  CreateEventUseCase ..> Event : creates
+  StartEventUseCase ..> Event : start()
+}
+
+Event "1" --> "*" Researcher : committee
+Event "1" --> "*" ThematicArea : thematicAreas
+
+' ============================================================
+' RF05 - Paper / State (Gabriel)
+' ============================================================
+package "RF05 - Paper (State) - Gabriel" #EAFAF1 {
+
+  class Paper #D5F5E3 {
+    - id: UUID
+    - title: String
+    - summary: String
+    - author: Researcher
+    - collaborators: List<Researcher>
+    - areas: Set<ThematicArea>
+    - event: Event
+    - state: PaperState
+    + markAsUnderReview()
+    + markAsAccepted()
+    + markAsRejected()
+    + changeState(state: PaperState)
+    + getStatus(): PaperStatus
+    + addThematicArea(area: ThematicArea)
+    + addCollaborator(collaborator: Researcher)
+  }
+
+  enum PaperStatus #D5F5E3 {
+    SUBMITTED
+    UNDER_REVIEW
+    ACCEPTED
+    REJECTED
+  }
+
+  interface PaperState #ABEBC6 {
+    + status(): PaperStatus
+    + markAsUnderReview(paper: Paper)
+    + markAsAccepted(paper: Paper)
+    + markAsRejected(paper: Paper)
+  }
+
+  class SubmittedPaperState #90D9A6 {
+    + status(): PaperStatus
+    + markAsUnderReview(paper: Paper)
+  }
+
+  class UnderReviewPaperState #90D9A6 {
+    + status(): PaperStatus
+    + markAsAccepted(paper: Paper)
+    + markAsRejected(paper: Paper)
+  }
+
+  class AcceptedPaperState #90D9A6 {
+    + status(): PaperStatus
+  }
+
+  class RejectedPaperState #90D9A6 {
+    + status(): PaperStatus
+  }
+
+  Paper o--> PaperState : state
+  Paper ..> PaperStatus : getStatus()
+  PaperState <|.. SubmittedPaperState
+  PaperState <|.. UnderReviewPaperState
+  PaperState <|.. AcceptedPaperState
+  PaperState <|.. RejectedPaperState
+
+  SubmittedPaperState ..> UnderReviewPaperState : markAsUnderReview
+  UnderReviewPaperState ..> AcceptedPaperState : markAsAccepted
+  UnderReviewPaperState ..> RejectedPaperState : markAsRejected
+}
+
+Paper "*" --> "1" Event : event
+Paper "*" --> "1" Researcher : author
+Paper "*" --> "*" Researcher : collaborators
+Paper "*" --> "*" ThematicArea : areas
+
+package "RF05 - Use Cases (Gabriel)" #EAFAF1 {
+
+  interface PaperGateway #ABEBC6 {
+    + save(paper: Paper): Paper
+    + findById(id: String): Optional<Paper>
+    + findByEvent(event: Event): List<Paper>
+    + findByAuthorEmail(email: String): List<Paper>
+  }
+
+  interface UserGateway #ABEBC6 {
+    + findByEmail(email: String): Optional<Researcher>
+    + save(researcher: Researcher)
+    + existsByEmail(email: String): boolean
+  }
+
+  class SubmitPaperUseCase #D5F5E3 {
+    + execute(user, eventId, title, summary, thematicAreas): Paper
+    + execute(user, eventId, title, summary, thematicAreas, collaboratorEmails): Paper
+  }
+
+  class ListAuthorPapersUseCase #D5F5E3 {
+    + execute(authorEmail: String): List<Paper>
+  }
+
+  class ListEventPapersUseCase #D5F5E3 {
+    + execute(event: Event): List<Paper>
+  }
+
+  SubmitPaperUseCase --> EventManager : uses
+  SubmitPaperUseCase --> PaperGateway : uses
+  SubmitPaperUseCase --> UserGateway : uses
+  SubmitPaperUseCase ..> Paper : creates
+  ListAuthorPapersUseCase --> PaperGateway : uses
+  ListEventPapersUseCase --> PaperGateway : uses
+}
+
+' ============================================================
+' RF08 - Dashboard (Gabriel)
+' ============================================================
+package "RF08 - Dashboard (Gabriel)" #FEF9E7 {
+
+  class DashboardData #FCF3CF {
+    totalSubmitted: int
+    totalReviewers: int
+    totalEvaluated: int
+    totalPending: int
+  }
+
+  class DashboardScreen #F9E79F {
+    + show()
+    - dashboard()
+  }
+
+  note right of DashboardScreen
+    O calculo dos indicadores do
+    dashboard acontece diretamente
+    nesta tela (nao ha um Use Case
+    dedicado). DashboardData nao
+    esta sendo usado no fluxo atual.
+  end note
+
+  DashboardScreen --> ListEventPapersUseCase : uses
+  DashboardScreen --> EventManager : uses
+  DashboardScreen ..> DashboardData : (nao utilizado)
+}
+
+' ============================================================
+' RF10 - Auditoria / Command (Gabriel)
+' ============================================================
+package "RF10 - Auditoria (Command) - Gabriel" #FDEDEC {
+
+  interface "AuditableCommand<T>" as AuditableCommand #F5B7B1 {
+    + execute(): T
+    + description(): String
+  }
+
+  class "SimpleAuditableCommand<T>" as SimpleAuditableCommand #FADBD8 {
+    - action: Supplier<T>
+    - description: String
+    + execute(): T
+    + description(): String
+  }
+
+  class CommandExecutor #FADBD8 {
+    - auditLogGateway: AuditLogGateway
+    + execute(command: AuditableCommand<T>): T
+  }
+
+  interface AuditLogGateway #F5B7B1 {
+    + register(description: String)
+  }
+
+  class FileAuditLogGateway #FADBD8 {
+    - logFile: Path
+    + register(description: String)
+  }
+
+  AuditableCommand <|.. SimpleAuditableCommand
+  CommandExecutor --> AuditableCommand : execute()
+  CommandExecutor --> AuditLogGateway : uses
+  AuditLogGateway <|.. FileAuditLogGateway
+
+  note bottom of CommandExecutor
+    O invoker executa o comando
+    e registra automaticamente
+    a descricao no log de auditoria,
+    encapsulando a acao como objeto
+    (Command Pattern).
+  end note
+}
+
+DashboardScreen --> CommandExecutor : uses
+
+' ============================================================
+' RF03 - Areas Tematicas (Gabriel + Felipe)
+' ============================================================
+package "RF03 - Areas Tematicas (Gabriel + Felipe)" #FDEBD0 {
+
+  class CreateThematicAreaUseCase #FAE5D3 {
+    + execute(researcher: Researcher, eventId: UUID, areaName: String): ThematicArea
+  }
+
+  note bottom of CreateThematicAreaUseCase
+    Use case do RF03 (Felipe), mas
+    depende do EventManager e do
+    Event (Gabriel), pois a area
+    tematica pertence ao evento.
+    Apenas coordenadores podem
+    criar areas.
+  end note
+
+  CreateThematicAreaUseCase --> EventManager : uses
+  CreateThematicAreaUseCase ..> ThematicArea : creates
+  CreateThematicAreaUseCase ..> Event : addThematicArea()
+  CreateThematicAreaUseCase --> Researcher : validates isCoordinator()
+}
+
+' ============================================================
+' RF02 - Cadastro de Usuarios / Factory Method (Felipe)
+' ============================================================
+package "RF02 - Cadastro de Usuarios (Factory Method) - Felipe" #EBF5FB {
+
+  class ResearcherFactory #D6EAF8 {
+    + create(username, email, password, institution): Researcher
+  }
+
+  class CoordinatorFactory #D6EAF8 {
+    + create(username, email, password, institution): Researcher
+  }
+
+  class RegisterUserUseCase #AED6F1 {
+    + execute(email, password, institution): Researcher
+    - createUsernameFromEmail(email: String): String
+  }
+
+  class LoginUserUseCase #AED6F1 {
+    + execute(email: String, password: String): Researcher
+  }
+
+  class FindUserByEmailUseCase #AED6F1 {
+    + execute(email: String): Researcher
+  }
+
+  RegisterUserUseCase --> ResearcherFactory : uses
+  RegisterUserUseCase --> UserGateway : uses
+  LoginUserUseCase --> UserGateway : uses
+  FindUserByEmailUseCase --> UserGateway : uses
+  ResearcherFactory ..> Researcher : creates
+  CoordinatorFactory ..> Researcher : creates
+  CoordinatorFactory ..> CoordinatorProfile : addProfile()
+
+  note bottom of CoordinatorFactory
+    Factory Method: cada factory
+    concentra a logica de criacao
+    de um tipo de usuario (comum
+    ou coordenador), sem espalhar
+    "new Researcher(...)" pelos
+    casos de uso.
+  end note
+}
+
+' ============================================================
+' RF04 - Comite Tecnico (Gabriel + Felipe)
+' ============================================================
+package "RF04 - Comite Tecnico (Gabriel + Felipe)" #FDEBD0 {
+
+  class AddReviewerUseCase #FAE5D3 {
+    + execute(coordinator, reviewerEmail): Researcher
+    + execute(coordinator, reviewerEmail, expertiseAreas): Researcher
+  }
+
+  note bottom of AddReviewerUseCase
+    Use case do RF04 (Felipe), mas
+    depende do EventManager e do
+    Event (Gabriel): o revisor e
+    adicionado ao comite do evento
+    atual, e suas areas de expertise
+    precisam existir no evento.
+    Apenas coordenadores podem
+    adicionar revisores.
+  end note
+
+  AddReviewerUseCase --> EventManager : uses
+  AddReviewerUseCase --> UserGateway : uses
+  AddReviewerUseCase --> Researcher : validates isCoordinator()
+  AddReviewerUseCase ..> Event : addReviewer()
+  AddReviewerUseCase ..> ThematicArea : validates
+}
+
+' ============================================================
+' RF06 - Distribuicao / Strategy (Daniel)
+' ============================================================
+package "RF06 - Distribuicao (Strategy) - Daniel" #F4ECF7 {
+
+  interface PaperDistributionStrategy #D7BDE2 {
+    + selectReviewers(paper: Paper, reviewers: List<Researcher>, reviewerLimit: int): List<Researcher>
+  }
+
+  class CompatibilityDistributionStrategy #E8DAEF {
+    + selectReviewers(paper: Paper, reviewers: List<Researcher>, reviewerLimit: int): List<Researcher>
+    - hasConflict(paper: Paper, reviewer: Researcher): boolean
+    - compatibility(paper: Paper, reviewer: Researcher): int
+  }
+
+  interface ReviewAssignmentGateway #D7BDE2 {
+    + save(assignment: ReviewAssignment): ReviewAssignment
+    + findByEvent(event: Event): List<ReviewAssignment>
+    + findByReviewerEmail(paperId: UUID, email: String): Optional<ReviewAssignment>
+    + findByPaperId(paperId: UUID): List<ReviewAssignment>
+    + exists(paperId: UUID, reviewerEmail: String): boolean
+  }
+
+  class DistributePapersUseCase #E8DAEF {
+    + REVIEWERS_PER_PAPER: int = 2
+    - distributionStrategy: PaperDistributionStrategy
+    + setStrategy(strategy: PaperDistributionStrategy)
+    + execute(eventId: UUID): List<ReviewAssignment>
+  }
+
+  PaperDistributionStrategy <|.. CompatibilityDistributionStrategy
+  DistributePapersUseCase --> PaperDistributionStrategy : uses
+  DistributePapersUseCase --> ReviewAssignmentGateway : uses
+  DistributePapersUseCase ..> ReviewAssignment : creates
+  DistributePapersUseCase ..> Paper : markAsUnderReview()
+
+  note bottom of CompatibilityDistributionStrategy
+    Strategy concreta: seleciona
+    revisores compativeis com o
+    artigo (por areas em comum),
+    evitando conflito de interesse.
+    Permite trocar o algoritmo de
+    distribuicao sem alterar quem
+    o utiliza (DistributePapersUseCase.
+    setStrategy()).
+  end note
+}
+
+' ============================================================
+' RF07 - Avaliacao (Daniel)
+' ============================================================
+package "RF07 - Avaliacao - Daniel" #EAFAF1 {
+
+  class ReviewAssignment #D5F5E3 {
+    - paper: Paper
+    - reviewer: Researcher
+    - review: Review
+    + isFinished(): boolean
+    + finish(review: Review)
+  }
+
+  class Review #D5F5E3 {
+    - reviewer: Researcher
+    - contribution: String
+    - criticism: String
+    - reviewVerdict: ReviewVerdict
+    - createdAt: LocalDateTime
+  }
+
+  enum ReviewVerdict #ABEBC6 {
+    REJECTED
+    WEAK_REJECTED
+    WEAK_ACCEPTED
+    ACCEPTED
+    + isPositive(): boolean
+  }
+
+  class SubmitReviewUseCase #D5F5E3 {
+    + execute(paperId, reviewer, contribution, criticism, verdict): ReviewAssignment
+  }
+
+  class ListEventAssignmentsUseCase #D5F5E3 {
+    + execute(event: Event): List<ReviewAssignment>
+  }
+
+  class ListReviewerAssignmentsUseCase #D5F5E3 {
+    + execute(event: Event, reviewer: Researcher): List<ReviewAssignment>
+  }
+
+  ReviewAssignment "1" --> "1" Paper : paper
+  ReviewAssignment "1" --> "1" Researcher : reviewer
+  ReviewAssignment o--> "0..1" Review : review
+  Review --> ReviewVerdict : reviewVerdict
+  Review --> Researcher : reviewer
+
+  SubmitReviewUseCase --> ReviewAssignmentGateway : uses
+  SubmitReviewUseCase ..> Review : creates
+  SubmitReviewUseCase ..> Paper : markAsAccepted()/markAsRejected()
+  ListEventAssignmentsUseCase --> ReviewAssignmentGateway : uses
+  ListReviewerAssignmentsUseCase --> ReviewAssignmentGateway : uses
+
+  note bottom of SubmitReviewUseCase
+    Quando todas as revisoes de um
+    artigo (minimo 2) sao concluidas,
+    o veredito final e calculado e o
+    publisher notifica os observers
+    (RF09).
+  end note
+}
+
+DashboardScreen --> ListEventAssignmentsUseCase : uses
+
+' ============================================================
+' RF09 - Notificacao / Observer + Factory + Builder (Daniel)
+' ============================================================
+package "RF09 - Notificacao (Observer) - Daniel" #FEF9E7 {
+
+  interface PaperReviewObserver #FCF3CF {
+    + update(paper: Paper, assignments: List<ReviewAssignment>)
+  }
+
+  class PaperDecisionPublisher #F9E79F {
+    - observers: List<PaperReviewObserver>
+    + addObserver(observer: PaperReviewObserver)
+    + publish(paper: Paper, assignments: List<ReviewAssignment>)
+  }
+
+  class AuthorNotificationObserver #F9E79F {
+    - emailGateway: EmailGateway
+    - emailTemplateFactory: EmailTemplateFactory
+    + update(paper: Paper, assignments: List<ReviewAssignment>)
+  }
+
+  interface EmailGateway #FCF3CF {
+    + sendMail(message: EmailMessage)
+  }
+
+  class EmailTemplateFactory #F9E79F {
+    + create(data: AuthorNotificationData): EmailTemplate
+  }
+
+  interface EmailTemplate #FCF3CF {
+    + template(): String
+  }
+
+  class AcceptedEmailTemplate #F9E79F
+  class RejectedEmailTemplate #F9E79F
+
+  class AuthorNotificationData #FCF3CF {
+    paper: Paper
+    assignments: List<ReviewAssignment>
+  }
+
+  class ReviewEmailFormatter #F9E79F {
+    {static} eventLabel(event: Event): String
+    {static} renderReviews(assignments: List<ReviewAssignment>): String
+    {static} signature(event: Event): String
+  }
+
+  PaperDecisionPublisher o--> "*" PaperReviewObserver : observers
+  PaperReviewObserver <|.. AuthorNotificationObserver
+  AuthorNotificationObserver --> EmailGateway : uses
+  AuthorNotificationObserver --> EmailTemplateFactory : uses
+  EmailTemplateFactory ..> EmailTemplate : creates
+  EmailTemplateFactory ..> AuthorNotificationData : uses
+  EmailTemplate <|.. AcceptedEmailTemplate
+  EmailTemplate <|.. RejectedEmailTemplate
+  AcceptedEmailTemplate ..> ReviewEmailFormatter : uses
+  RejectedEmailTemplate ..> ReviewEmailFormatter : uses
+
+  note bottom of PaperDecisionPublisher
+    Observer Pattern: o publisher
+    notifica todos os observers
+    inscritos quando uma decisao
+    sobre o artigo e tomada.
+    A fabrica (Factory) decide qual
+    template usar conforme o status
+    do artigo (aceito/rejeitado).
+  end note
+}
+
+SubmitReviewUseCase --> PaperDecisionPublisher : uses
+
+' ============================================================
+' RF09 - Envio de Email / Builder (Daniel)
+' ============================================================
+package "RF09 - Envio (Builder) - Daniel" #FEF9E7 {
+
+  class SendEmailUseCase #F9E79F {
+    + execute(message: EmailMessage)
+  }
+
+  class EmailMessage #FCF3CF {
+    - to: String
+    - subject: String
+    - body: String
+    - template: EmailTemplate
+    + {static} builder(): EmailMessageBuilder
+    + getTo(): String
+    + getSubject(): String
+    + getBody(): String
+    + getTemplate(): EmailTemplate
+  }
+
+  class EmailMessageBuilder #F9E79F {
+    - to: String
+    - subject: String
+    - body: String
+    - template: EmailTemplate
+    + withRecipient(recipient: String): EmailMessageBuilder
+    + withSubject(subject: String): EmailMessageBuilder
+    + withBody(body: String): EmailMessageBuilder
+    + withTemplate(template: EmailTemplate): EmailMessageBuilder
+    + build(): EmailMessage
+  }
+
+  SendEmailUseCase --> EmailGateway : uses
+  EmailMessage +-- EmailMessageBuilder : nested
+  EmailMessageBuilder ..> EmailMessage : build()
+  EmailMessage --> EmailTemplate : template
+  AuthorNotificationObserver ..> EmailMessage : builds
+
+  note bottom of EmailMessageBuilder
+    Builder Pattern: constroi um
+    EmailMessage passo a passo,
+    evitando um construtor com
+    muitos parametros.
+  end note
+}
+
+' ============================================================
+' Infraestrutura
+' ============================================================
+package "Infraestrutura - Persistencia em Memoria" #F4F6F7 {
+
+  class InMemoryPaperGateway #E8EAED {
+    - papers: List<Paper>
+    + save(paper: Paper): Paper
+    + findById(id: String): Optional<Paper>
+    + findByEvent(event: Event): List<Paper>
+    + findByAuthorEmail(email: String): List<Paper>
+  }
+
+  class InMemoryUserGateway #E8EAED {
+    - researchersByEmail: Map<String, Researcher>
+    + existsByEmail(email: String): boolean
+    + save(researcher: Researcher)
+    + findByEmail(email: String): Optional<Researcher>
+  }
+
+  class InMemoryEmailGateway #E8EAED {
+    - sentMessages: List<EmailMessage>
+    + sendMail(message: EmailMessage)
+    + sentMessages(): List<EmailMessage>
+  }
+
+  class InMemoryReviewAssignmentGateway #E8EAED {
+    - assignments: List<ReviewAssignment>
+    + save(assignment: ReviewAssignment): ReviewAssignment
+    + findByEvent(event: Event): List<ReviewAssignment>
+    + findByReviewerEmail(paperId: UUID, email: String): Optional<ReviewAssignment>
+    + findByPaperId(paperId: UUID): List<ReviewAssignment>
+    + exists(paperId: UUID, email: String): boolean
+  }
+
+  PaperGateway <|.. InMemoryPaperGateway
+  UserGateway <|.. InMemoryUserGateway
+  EmailGateway <|.. InMemoryEmailGateway
+  ReviewAssignmentGateway <|.. InMemoryReviewAssignmentGateway
+}
+
+package "Infraestrutura - Envio Real de Email (Builder)" #F4F6F7 {
+
+  class JakartaMailGateway #E8EAED {
+    - session: Session
+    - from: String
+    - sentMessages: List<EmailMessage>
+    + sendMail(message: EmailMessage)
+    + sentMessages(): List<EmailMessage>
+    + {static} builder(): JakartaMailGatewayBuilder
+  }
+
+  class JakartaMailGatewayBuilder #E8EAED {
+    - host: String
+    - port: int
+    - username: String
+    - password: String
+    + withHost(host: String): JakartaMailGatewayBuilder
+    + withPort(port: int): JakartaMailGatewayBuilder
+    + withUsername(username: String): JakartaMailGatewayBuilder
+    + withPassword(password: String): JakartaMailGatewayBuilder
+    + build(): JakartaMailGateway
+  }
+
+  EmailGateway <|.. JakartaMailGateway
+  JakartaMailGateway +-- JakartaMailGatewayBuilder : nested
+  JakartaMailGatewayBuilder ..> JakartaMailGateway : build()
+
+  note bottom of JakartaMailGatewayBuilder
+    Segundo uso do Builder no projeto:
+    configura a conexao SMTP antes
+    de criar o gateway real de envio.
+  end note
+}
+
+' ============================================================
+' Transversal - Dados de Teste
+' ============================================================
+package "Transversal - Dados de Teste (todos os modulos)" #F4F6F7 {
+
+  class SeedMockDataUseCase #E8EAED {
+    + {static} DEFAULT_EMAIL: String = "coordenador@paperflow.com"
+    + execute(): Researcher
+    - ensureDefaultCoordinator(): Researcher
+    - seedResearchers(): List<Researcher>
+    - seedEvent(): Event
+    - seedThematicAreas(event: Event)
+    - seedCommittee(event: Event, reviewers: List<Researcher>)
+    - seedPapers(event: Event, authors: List<Researcher>): List<Paper>
+    - seedAssignments(papers, reviewers): List<ReviewAssignment>
+    - seedReviews(assignments: List<ReviewAssignment>)
+  }
+
+  note bottom of SeedMockDataUseCase
+    Use case transversal: popula o
+    sistema inteiro com dados de
+    demonstracao, utilizado para
+    testar e apresentar o sistema
+    pronto. Depende de classes de
+    todos os modulos do grupo.
+  end note
+
+  SeedMockDataUseCase --> EventManager : uses
+  SeedMockDataUseCase --> UserGateway : uses
+  SeedMockDataUseCase --> PaperGateway : uses
+  SeedMockDataUseCase --> ReviewAssignmentGateway : uses
+  SeedMockDataUseCase --> CoordinatorFactory : uses
+  SeedMockDataUseCase --> ResearcherFactory : uses
+}
+
+@enduml
